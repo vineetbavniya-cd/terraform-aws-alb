@@ -17,6 +17,64 @@ variable "repository" {
     error_message = "The module-repo value must be a valid Git repo link."
   }
 }
+# added new variabls 
+variable "client_keep_alive" {
+  type = number
+  default = 3600
+  description = "Client keep alive value in seconds. The valid range is 60-604800 seconds. The default is 3600 seconds."
+}
+
+variable "customer_owned_ipv4_pool" {
+  description = "The ID of the customer owned ipv4 pool to use for this load balancer"
+  type        = string
+  default     = null
+}
+
+variable "dns_record_client_routing_policy" {
+  description = "Indicates how traffic is distributed among the load balancer Availability Zones. Possible values are any_availability_zone (default), availability_zone_affinity, or partial_availability_zone_affinity. Only valid for network type load balancers"
+  type        = string
+  default     = null
+}
+
+variable "enable_zonal_shift" {
+  description = "Whether zonal shift is enabled"
+  type        = bool
+  default     = null
+}
+
+variable "enforce_security_group_inbound_rules_on_private_link_traffic" {
+  description = "Indicates whether inbound security group rules are enforced for traffic originating from a PrivateLink. Only valid for Load Balancers of type network. The possible values are on and off"
+  type        = string
+  default     = null
+}
+
+variable "connection_logs" {
+  description = "Map containing access logging configuration for load balancer"
+  type = object({
+    bucket  = string
+    enabled = optional(bool, true)
+    prefix  = optional(string)
+  })
+  default = null
+}
+
+variable "ipam_pools" {
+  description = "The IPAM pools to use with the load balancer"
+  type = object({
+    ipv4_ipam_pool_id = string
+  })
+  default = null
+}
+
+variable "minimum_load_balancer_capacity" {
+  description = "Minimum capacity for a load balancer. Only valid for Load Balancers of type `application` or `network`"
+  type = object({
+    capacity_units = number
+  })
+  default = null
+}
+
+# 
 
 variable "environment" {
   type        = string

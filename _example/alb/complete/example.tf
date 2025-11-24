@@ -144,7 +144,9 @@ module "alb" {
   https_port                 = 443
   listener_type              = "forward"
   target_group_port          = 80
+  client_keep_alive          = 3600
 
+ 
   http_tcp_listeners = [
     {
       port               = 80

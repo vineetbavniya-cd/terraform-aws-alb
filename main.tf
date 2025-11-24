@@ -89,11 +89,43 @@ resource "aws_lb" "main" {
   ip_address_type                             = var.ip_address_type
   tags                                        = module.labels.tags
   drop_invalid_header_fields                  = true
+  
+  client_keep_alive                           = var.client_keep_alive
+  customer_owned_ipv4_pool                    = var.customer_owned_ipv4_pool
+  dns_record_client_routing_policy            = var.dns_record_client_routing_policy
+  enable_zonal_shift                          = var.enable_zonal_shift
+  enforce_security_group_inbound_rules_on_private_link_traffic = var.enforce_security_group_inbound_rules_on_private_link_traffic
+  
 
   timeouts {
     create = var.load_balancer_create_timeout
     delete = var.load_balancer_delete_timeout
     update = var.load_balancer_update_timeout
+  }
+
+  dynamic "connection_logs" {
+    for_each = var.connection_logs != null ? [var.connection_logs] : []
+
+    content {
+      bucket  = connection_logs.value.bucket
+      enabled = connection_logs.value.enabled
+      prefix  = connection_logs.value.prefix
+    }
+  }
+
+  dynamic "ipam_pools" {
+    for_each = var.ipam_pools != null ? [var.ipam_pools] : []
+
+    content {
+      ipv4_ipam_pool_id = ipam_pools.value.ipv4_ipam_pool_id
+    }
+  }
+  
+  dynamic "minimum_load_balancer_capacity" {
+      for_each = var.minimum_load_balancer_capacity != null ? [var.minimum_load_balancer_capacity] : []
+      content {
+        capacity_units = minimum_load_balancer_capacity.value.capacity_units
+      }
   }
 
   dynamic "access_logs" {
