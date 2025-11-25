@@ -4,7 +4,8 @@ provider "aws" {
 
 locals {
   name        = "alb"
-  environment = "test"
+  environment = "testnov2625"
+  label_order = ["name", "environment"]
 }
 
 ##---------------------------------------------------------------------------------------------------------------------------
@@ -16,6 +17,7 @@ module "vpc" {
 
   name        = local.name
   environment = local.environment
+  label_order = local.label_order
   cidr_block  = "172.16.0.0/16"
 }
 
@@ -28,6 +30,7 @@ module "public_subnets" {
 
   name               = local.name
   environment        = local.environment
+  label_order = local.label_order
   availability_zones = ["eu-west-1b", "eu-west-1c"]
   type               = "public"
   vpc_id             = module.vpc.vpc_id
@@ -44,6 +47,7 @@ module "iam-role" {
   version            = "1.3.2"
   name               = local.name
   environment        = local.environment
+  label_order = local.label_order
   assume_role_policy = data.aws_iam_policy_document.default.json
   policy_enabled     = true
   policy             = data.aws_iam_policy_document.iam-policy.json
@@ -73,19 +77,20 @@ data "aws_iam_policy_document" "iam-policy" {
   }
 }
 
-##-----------------------------------------------------
-## Amazon EC2 provides cloud hosted virtual machines, called "instances", to run applications.
-##-----------------------------------------------------
+
+# ##-----------------------------------------------------
+# ## Amazon EC2 provides cloud hosted virtual machines, called "instances", to run applications.
+# ##-----------------------------------------------------
 module "ec2" {
   source  = "clouddrove/ec2/aws"
   version = "2.0.4"
-
+  label_order = local.label_order
   name                        = local.name
   environment                 = local.environment
   vpc_id                      = module.vpc.vpc_id
   ssh_allowed_ip              = ["0.0.0.0/0"]
   ssh_allowed_ports           = [22]
-  public_key                  = "ssh-rsa AAAAB3NzaC1yc2EAAAADAQABAAABgQCmPuPTJ58AMvweGBuAqKX+tkb0ylYq5k6gPQnl6+ivQ8i/jsUJ+juI7q/7vSoTpd0k9Gv7DkjGWg1527I+LJeropVSaRqwDcrnuM1IfUCu0QdRoU8e0sW7kQGnwObJhnRcxiGPa1inwnneq9zdXK8BGgV2E4POKdwbEBlmjZmW8j4JMnCsLvZ4hxBjZB/3fnvHhn7UCqd2C6FhOz9k+aK2kxXHxdDdO9BzKqtvm5dSAxHhw6nDHSU+cHupjiiY/SvmFH0QpR5Fn1kyZH7DxV4D8R"
+  #public_key                  = "ssh-rsa AAAAB3NzaC1yc2EAAAADAQABAAABgQCmPuPTJ58AMvweGBuAqKX+tkb0ylYq5k6gPQnl6+ivQ8i/jsUJ+juI7q/7vSoTpd0k9Gv7DkjGWg1527I+LJeropVSaRqwDcrnuM1IfUCu0QdRoU8e0sW7kQGnwObJhnRcxiGPa1inwnneq9zdXK8BGgV2E4POKdwbEBlmjZmW8j4JMnCsLvZ4hxBjZB/3fnvHhn7UCqd2C6FhOz9k+aK2kxXHxdDdO9BzKqtvm5dSAxHhw6nDHSU+cHupjiiY/SvmFH0QpR5Fn1kyZH7DxV4D8R"
   instance_count              = 2
   subnet_ids                  = tolist(module.public_subnets.public_subnet_id)
   iam_instance_profile        = module.iam-role.name
@@ -112,13 +117,116 @@ module "acm" {
   version     = "1.4.1"
   name        = local.name
   environment = local.environment
-
+  label_order = local.label_order
   enable_aws_certificate    = true
   domain_name               = "clouddrove.ca"
   subject_alternative_names = ["*.clouddrove.ca"]
   validation_method         = "DNS"
   enable_dns_validation     = false
 }
+
+###-----------------ADDED-------------------### 
+## ------------------------------
+## AWS S3 module 
+## ------------------------------ 
+
+module "s3" {
+  source  = "clouddrove/s3/aws"
+  version = "2.0.0"
+  name        = "clouddrove-secure-bucket"
+  environment = local.environment
+  label_order = local.label_order
+  versioning = false 
+}
+
+data "aws_elb_service_account" "lb_log_account" {}
+data "aws_caller_identity" "current" {}
+
+resource "aws_s3_bucket_policy" "lb_logs_policy" {
+  bucket = module.s3.id 
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [
+      {
+        Sid    = "AllowApplicationLoadBalancerToWriteLogs"
+        Effect = "Allow"
+        Principal = {
+          # Use the ARN attribute from the data source here
+          "AWS" = data.aws_elb_service_account.lb_log_account.arn
+        }
+        Action = [
+          "s3:PutObject"
+        ]
+        Resource = [
+          # Ensure this ARN structure is correct for log delivery
+          # It must match the log path you configured on the ALB, ending with /*
+          "${module.s3.arn}/AWSLogs/${data.aws_caller_identity.current.account_id}/*"
+        ]
+      },
+    ]
+  })
+}
+
+###########################
+##aws_vpc_ipam_pool
+#######
+resource "aws_vpc_ipam" "main" {
+  operating_regions {
+    region_name = "eu-west-1"
+  }
+
+  description = "Main IPAM for ALB and VPC allocations"
+}
+resource "aws_vpc_ipam_scope" "private" {
+  ipam_id     = aws_vpc_ipam.main.id
+  description = "Private scope for ALB IP allocations"
+}
+
+resource "aws_vpc_ipam_pool" "alb_pool" {
+  ipam_scope_id = aws_vpc_ipam_scope.private.id
+  address_family = "ipv4"
+
+  # REQUIRED WHEN USING GLOBAL CIDR FOR ALLOCATIONS
+
+  # How IPAM should allocate addresses by default
+  allocation_default_netmask_length = 24
+  allocation_max_netmask_length     = 28
+  allocation_min_netmask_length     = 16
+
+  # # Optional tags that must exist on any resource using this pool
+  # allocation_resource_tags = {
+  #   Environment = "dev"
+  # }
+
+  # Automatically import matching VPC CIDRs
+  auto_import = false
+
+  # Only allow EC2 service allocations (required for public scopes)
+  # Only valid when scope = public
+  # aws_service = "ec2"
+
+  # Description for clarity
+  description = "IPv4 pool for ALB private address allocation"
+
+  # You can create a child pool using this:
+  # source_ipam_pool_id = aws_vpc_ipam_pool.parent.id
+
+  # Standard tags
+  tags = {
+    Name        = "alb-ipam-pool"
+    Environment = "dev"
+  }
+}
+
+
+
+
+
+
+
+
+#####------------------END---------------------------#### 
+
 
 ##-----------------------------------------------------------------------------
 ## alb module call.
@@ -144,8 +252,23 @@ module "alb" {
   https_port                 = 443
   listener_type              = "forward"
   target_group_port          = 80
-  client_keep_alive          = 3600
 
+
+  ## ---------ADDED------------------##
+  client_keep_alive          = 3600
+  label_order                = local.label_order
+  enable_zonal_shift = false
+  #region                     = "us-east-1"
+  #name_prefix                 = "docker" # don't use this option when you are using label_order. if you use the it give you confict error. 
+  #customer_owned_ipv4_pool    = "CoIP-Valid IdRequired # this is required manualy process" b
+  dns_record_client_routing_policy = "availability_zone_affinity" ## i don't know how to use it 
+  enforce_security_group_inbound_rules_on_private_link_traffic = "off"
+  ipam_pools = {
+    ipv4_ipam_pool_id  = aws_vpc_ipam_pool.alb_pool.id
+    allocation_id = null
+  }
+
+  ## ------------END --------------------##
  
   http_tcp_listeners = [
     {
@@ -200,4 +323,25 @@ module "alb" {
       certificate_arn      = module.acm.arn
     }
   ]
+
+
+  ####-----------ADDED------------###
+  access_logs = {
+    enabled = true 
+    bucket  = module.s3.id
+    prefix = null 
+  }
+
+  connection_logs = {
+    enabled = true 
+    bucket = module.s3.id
+    prefix = null 
+  }
+  minimum_load_balancer_capacity = {
+    capacity_units = 100
+  }
+
+  #### ----------END----------------# 
+
+
 }
