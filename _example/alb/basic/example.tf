@@ -8,6 +8,7 @@ module "alb" {
   enable                     = true
   internal                   = true
   load_balancer_type         = "application"
+  
   instance_count             = "x_value"
   subnets                    = "subnet-idxxxxxxxxxxxx"
   target_id                  = "in-idxxxxxxxxxxxxx"

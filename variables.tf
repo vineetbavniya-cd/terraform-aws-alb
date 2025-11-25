@@ -17,7 +17,20 @@ variable "repository" {
     error_message = "The module-repo value must be a valid Git repo link."
   }
 }
-# added new variabls 
+### -------------ADDED---------------####
+variable "region" {
+  type = string
+  default = ""
+  description = "Region where this resource will be managed. Defaults to the Region set in the provider configuration."
+}
+
+variable "name_prefix" {
+  type = string
+  default = null 
+  description = "Creates a unique name beginning with the specified prefix. Conflicts with name."
+}
+
+
 variable "client_keep_alive" {
   type = number
   default = 3600
@@ -62,6 +75,7 @@ variable "ipam_pools" {
   description = "The IPAM pools to use with the load balancer"
   type = object({
     ipv4_ipam_pool_id = string
+    allocation_id = string
   })
   default = null
 }
@@ -74,7 +88,7 @@ variable "minimum_load_balancer_capacity" {
   default = null
 }
 
-# 
+####----------END HERE---------------#####
 
 variable "environment" {
   type        = string

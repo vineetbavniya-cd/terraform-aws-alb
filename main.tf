@@ -66,6 +66,10 @@ resource "aws_security_group_rule" "ingress" {
   security_group_id = join("", aws_security_group.default[*].id)
 }
 
+### ------ADDED ------------###
+data "aws_region" "current" {}
+
+####-----------END----------###
 ##-----------------------------------------------------------------------------
 ## A load balancer serves as the single point of contact for clients. The load balancer distributes incoming application traffic across multiple targets.
 ##-----------------------------------------------------------------------------
@@ -90,6 +94,35 @@ resource "aws_lb" "main" {
   tags                                        = module.labels.tags
   drop_invalid_header_fields                  = true
   
+  timeouts {
+    create = var.load_balancer_create_timeout
+    delete = var.load_balancer_delete_timeout
+    update = var.load_balancer_update_timeout
+  }
+
+  dynamic "access_logs" {
+    for_each = length(var.access_logs) > 0 ? [var.access_logs] : []
+
+    content {
+      enabled = try(access_logs.value.enabled, try(access_logs.value.bucket, null) != null)
+      bucket  = try(access_logs.value.bucket, null)
+      prefix  = try(length(access_logs.value.prefix) > 0 ? access_logs.value.prefix : null, null)
+    }
+  }
+  dynamic "subnet_mapping" {
+    for_each = var.subnet_mapping
+
+    content {
+      subnet_id            = subnet_mapping.value.subnet_id
+      allocation_id        = lookup(subnet_mapping.value, "allocation_id", null)
+      private_ipv4_address = lookup(subnet_mapping.value, "private_ipv4_address", null)
+      ipv6_address         = lookup(subnet_mapping.value, "ipv6_address", null)
+    }
+  }
+
+  # ---------------- ADDED NEW ARGUMENT ------------------# 
+  name_prefix                                 = var.name_prefix 
+  region                                      = var.region == "" ? data.aws_region.current.region : var.region
   client_keep_alive                           = var.client_keep_alive
   customer_owned_ipv4_pool                    = var.customer_owned_ipv4_pool
   dns_record_client_routing_policy            = var.dns_record_client_routing_policy
@@ -97,19 +130,13 @@ resource "aws_lb" "main" {
   enforce_security_group_inbound_rules_on_private_link_traffic = var.enforce_security_group_inbound_rules_on_private_link_traffic
   
 
-  timeouts {
-    create = var.load_balancer_create_timeout
-    delete = var.load_balancer_delete_timeout
-    update = var.load_balancer_update_timeout
-  }
-
   dynamic "connection_logs" {
     for_each = var.connection_logs != null ? [var.connection_logs] : []
 
     content {
       bucket  = connection_logs.value.bucket
       enabled = connection_logs.value.enabled
-      prefix  = connection_logs.value.prefix
+      prefix  = try(length(connection_logs.value.prefix) > 0 ? connection_logs.value.prefix : null, null)
     }
   }
 
@@ -128,26 +155,7 @@ resource "aws_lb" "main" {
       }
   }
 
-  dynamic "access_logs" {
-    for_each = length(var.access_logs) > 0 ? [var.access_logs] : []
-
-    content {
-      enabled = try(access_logs.value.enabled, try(access_logs.value.bucket, null) != null)
-      bucket  = try(access_logs.value.bucket, null)
-      prefix  = try(access_logs.value.prefix, null)
-    }
-  }
-
-  dynamic "subnet_mapping" {
-    for_each = var.subnet_mapping
-
-    content {
-      subnet_id            = subnet_mapping.value.subnet_id
-      allocation_id        = lookup(subnet_mapping.value, "allocation_id", null)
-      private_ipv4_address = lookup(subnet_mapping.value, "private_ipv4_address", null)
-      ipv6_address         = lookup(subnet_mapping.value, "ipv6_address", null)
-    }
-  }
+  # ----------------------- END HERE ----------------------# 
 }
 
 ##-----------------------------------------------------------------------------
